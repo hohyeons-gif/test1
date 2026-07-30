@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>[중1 가정] 푸드 마일리지와 친환경 식생활 시뮬레이터</title>
+    <!-- Tailwind CSS for UI styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Touch target custom slider styling */
+        input[type=range]::-webkit-slider-thumb {
+            width: 28px;
+            height: 28px;
+            background: #16a34a;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+        canvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-emerald-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-emerald-700 text-white shadow-lg p-4 sm:p-5 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center space-x-3">
+                <span class="bg-emerald-900 text-emerald-200 font-bold px-3 py-1 rounded-full text-xs sm:text-sm tracking-wide shadow-inner">
+                    중학교 1학년 가정 · 식생활
+                </span>
+                <h1 class="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
+                    <i class="fa-solid fa-earth-americas text-emerald-300"></i>
+                    푸드 마일리지(Food Miles) 시뮬레이터
+                </h1>
+            </div>
+            <button id="btnReset" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-800 text-white font-bold py-2.5 px-5 rounded-xl shadow transition flex items-center justify-center gap-2 text-base min-h-[48px]">
+                <i class="fa-solid fa-rotate-right"></i> 처음부터 다시하기
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left / Top: Visual Canvas & Real-time Metrics (lg:col-span-7) -->
+        <section class="lg:col-span-7 flex flex-col gap-4">
+            
+            <!-- Canvas Visualizer -->
+            <div class="bg-white rounded-2xl shadow-md border border-emerald-100 overflow-hidden flex flex-col">
+                <div class="bg-slate-800 text-slate-100 px-4 py-3 font-bold text-base sm:text-lg flex justify-between items-center">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-truck-fast text-emerald-400"></i> 식재료 이동 경로 및 탄소 배출 시각화
+                    </span>
+                    <span id="routeBadge" class="bg-emerald-600 text-white text-xs sm:text-sm px-3 py-1 rounded-full font-mono">
+                        칠레 ➔ 한국 (18,000 km)
+                    </span>
+                </div>
+                
+                <!-- 2D Canvas Viewport -->
+                <div class="relative w-full bg-slate-900 aspect-[16/10] overflow-hidden">
+                    <canvas id="simCanvas" class="w-full h-full block"></canvas>
+                </div>
+
+                <!-- Canvas Legend -->
+                <div class="p-3 bg-slate-50 border-t border-slate-200 text-xs sm:text-sm text-slate-600 flex flex-wrap justify-between items-center gap-2">
+                    <div class="flex items-center gap-4">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-amber-400 rounded-full inline-block"></span> 출발지(생산지)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-emerald-500 rounded-full inline-block"></span> 도착지(우리집)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 bg-rose-400 rounded-full inline-block"></span> 이산화탄소(CO₂) 구름</span>
+                    </div>
+                    <div class="font-medium text-slate-700">
+                        공식: <span class="text-emerald-700 font-bold">푸드 마일리지 = 수송량(t) × 수송 거리(km)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Real-time Output Measurement Dashboard [보여줄 것] -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col justify-between">
+                    <span class="text-xs text-slate-500 font-bold block mb-1">이동 거리</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="outDistance" class="text-xl sm:text-2xl font-black text-slate-800">18,000</span>
+                        <span class="text-xs font-bold text-slate-500">km</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400 mt-1">생산지부터 식탁까지</span>
+                </div>
+
+                <div class="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col justify-between">
+                    <span class="text-xs text-slate-500 font-bold block mb-1">푸드 마일리지</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="outFoodMiles" class="text-xl sm:text-2xl font-black text-amber-600">36.0</span>
+                        <span class="text-xs font-bold text-slate-500">t·km</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400 mt-1">수송 지표 (톤×키로)</span>
+                </div>
+
+                <div class="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col justify-between">
+                    <span class="text-xs text-slate-500 font-bold block mb-1">이산화탄소(CO₂) 배출</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="outCO2" class="text-xl sm:text-2xl font-black text-rose-600">0.72</span>
+                        <span class="text-xs font-bold text-slate-500">kg CO₂</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400 mt-1">온실가스 발생량</span>
+                </div>
+
+                <div class="bg-white p-3 sm:p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col justify-between">
+                    <span class="text-xs text-slate-500 font-bold block mb-1">필요한 소나무 흡수량</span>
+                    <div class="flex items-baseline gap-1">
+                        <span id="outTreeCount" class="text-xl sm:text-2xl font-black text-emerald-600">0.11</span>
+                        <span class="text-xs font-bold text-slate-500">그루/년</span>
+                    </div>
+                    <span id="outEnvRating" class="text-[11px] font-bold text-amber-600 mt-1">환경 부담 발생</span>
+                </div>
+            </div>
+
+            <!-- Comparison Bar Graphic -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-emerald-100 flex flex-col gap-2">
+                <span class="text-xs font-bold text-slate-600 flex justify-between items-center">
+                    <span><i class="fa-solid fa-chart-bar text-emerald-600"></i> 로컬푸드(국산) 대비 푸드 마일리지 비교</span>
+                    <span id="outCompareRatio" class="text-rose-600 font-extrabold">로컬푸드의 약 360배</span>
+                </span>
+                <div class="w-full bg-slate-100 h-6 rounded-full overflow-hidden flex relative border border-slate-200">
+                    <div id="barCurrent" class="bg-rose-500 h-full transition-all duration-300 flex items-center justify-end pr-2 text-[10px] text-white font-bold" style="width: 80%">
+                        선택 식재료
+                    </div>
+                    <div id="barLocal" class="bg-emerald-500 h-full transition-all duration-300 flex items-center justify-start pl-2 text-[10px] text-white font-bold" style="width: 5%">
+                        로컬푸드
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Right / Bottom: Control Panel [조작할 것] (lg:col-span-5) -->
+        <section class="lg:col-span-5 flex flex-col gap-5">
+            <div class="bg-white rounded-2xl shadow-md border border-emerald-100 p-5 sm:p-6 flex flex-col gap-6">
+                <h2 class="text-lg sm:text-xl font-bold text-slate-900 border-b pb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-emerald-600"></i> 조작 컨트롤 패널
+                </h2>
+
+                <!-- Control 1: Select Food Item -->
+                <div class="flex flex-col gap-2">
+                    <label class="font-bold text-sm sm:text-base text-slate-700 flex justify-between items-center">
+                        <span>1. 식재료 선택</span>
+                        <span id="foodCategoryLabel" class="text-xs text-emerald-700 font-bold">수입 과일</span>
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" data-food="grape_chile" class="btn-food bg-emerald-600 text-white font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-emerald-700 flex items-center gap-2 shadow active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🍇</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">칠레산 포도</div>
+                                <div class="text-[10px] text-emerald-100">18,000 km</div>
+                            </div>
+                        </button>
+
+                        <button type="button" data-food="grape_korea" class="btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🍇</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">국산 포도 (나주)</div>
+                                <div class="text-[10px] text-slate-500">50 km (로컬)</div>
+                            </div>
+                        </button>
+
+                        <button type="button" data-food="beef_usa" class="btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🥩</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">미국산 쇠고기</div>
+                                <div class="text-[10px] text-slate-500">10,000 km</div>
+                            </div>
+                        </button>
+
+                        <button type="button" data-food="beef_korea" class="btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🥩</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">한우 (횡성)</div>
+                                <div class="text-[10px] text-slate-500">80 km (로컬)</div>
+                            </div>
+                        </button>
+
+                        <button type="button" data-food="banana_ph" class="btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🍌</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">필리핀 바나나</div>
+                                <div class="text-[10px] text-slate-500">3,000 km</div>
+                            </div>
+                        </button>
+
+                        <button type="button" data-food="kiwi_nz" class="btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]">
+                            <span class="text-xl">🥝</span>
+                            <div class="text-left leading-tight">
+                                <div class="font-bold">뉴질랜드 키위</div>
+                                <div class="text-[10px] text-slate-500">9,500 km</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Control 2: Transport Mode -->
+                <div class="flex flex-col gap-2">
+                    <label class="font-bold text-sm sm:text-base text-slate-700 flex justify-between items-center">
+                        <span>2. 수송 수단 선택</span>
+                        <span id="transFactorLabel" class="text-xs text-rose-600 font-extrabold">선박 (0.02 kg CO₂/t·km)</span>
+                    </label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-transport="ship" class="btn-transport bg-emerald-600 text-white font-bold py-3 px-2 rounded-xl text-xs sm:text-sm border-2 border-emerald-700 flex flex-col items-center justify-center gap-1 shadow min-h-[52px] active:scale-95 transition">
+                            <i class="fa-solid fa-ship text-lg"></i>
+                            <span>선박 (화물선)</span>
+                        </button>
+                        <button type="button" data-transport="plane" class="btn-transport bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-2 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex flex-col items-center justify-center gap-1 min-h-[52px] active:scale-95 transition">
+                            <i class="fa-solid fa-plane text-lg"></i>
+                            <span>비행기 (항공)</span>
+                        </button>
+                        <button type="button" data-transport="truck" class="btn-transport bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-2 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex flex-col items-center justify-center gap-1 min-h-[52px] active:scale-95 transition">
+                            <i class="fa-solid fa-truck text-lg"></i>
+                            <span>트럭 (육상)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Control 3: Weight Quantity -->
+                <div class="flex flex-col gap-2">
+                    <div class="flex justify-between items-center">
+                        <label class="font-bold text-sm sm:text-base text-slate-700">3. 식재료 구입량 (무게)</label>
+                        <span id="weightVal" class="bg-emerald-100 text-emerald-800 text-sm font-extrabold px-3 py-1 rounded-lg">2.0 kg</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button id="btnWeightDec" class="w-12 h-12 bg-slate-200 active:bg-slate-300 text-slate-800 font-black rounded-xl text-xl flex items-center justify-center shadow-sm shrink-0 min-h-[48px]">-</button>
+                        <input type="range" id="sliderWeight" min="0.5" max="10.0" step="0.5" value="2.0" class="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600">
+                        <button id="btnWeightInc" class="w-12 h-12 bg-slate-200 active:bg-slate-300 text-slate-800 font-black rounded-xl text-xl flex items-center justify-center shadow-sm shrink-0 min-h-[48px]">+</button>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400 px-1 font-medium">
+                        <span>소량 (0.5kg)</span>
+                        <span>보통 (5.0kg)</span>
+                        <span>대량 (10.0kg)</span>
+                    </div>
+                </div>
+
+                <!-- Control 4: Quick Local Food Switch & Animation -->
+                <div class="pt-2 border-t border-slate-100 flex flex-col gap-3">
+                    <button id="btnQuickLocal" class="w-full bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold py-3 px-4 rounded-xl shadow flex items-center justify-center gap-2 text-sm sm:text-base min-h-[48px] transition">
+                        <i class="fa-solid fa-leaf text-amber-200 text-lg"></i>
+                        <span>⚡ 동일 종류 [우리 동네 로컬푸드]로 즉시 교체해보기</span>
+                    </button>
+
+                    <div class="flex justify-between items-center gap-2">
+                        <button id="btnPlayAnim" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow min-h-[48px]">
+                            <i class="fa-solid fa-play" id="playIcon"></i>
+                            <span id="playText">수송 애니메이션 재생</span>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Thought Questions Section (No Answers Revealed) -->
+    <footer class="max-w-7xl w-full mx-auto p-3 sm:p-6 mb-8">
+        <div class="bg-emerald-100/70 border-2 border-emerald-300 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <h3 class="text-lg sm:text-xl font-black text-emerald-950 flex items-center gap-2 mb-4">
+                <i class="fa-solid fa-lightbulb text-amber-500 text-2xl"></i>
+                탐구 질문 : 아래 질문을 직접 조작해 보며 생각해 봅시다!
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-slate-800">
+                <div class="bg-white p-4 rounded-xl border border-emerald-200 shadow-sm flex gap-3 items-start">
+                    <span class="bg-emerald-600 text-white font-black rounded-lg w-7 h-7 flex items-center justify-center shrink-0 mt-0.5">Q1</span>
+                    <p class="text-sm sm:text-base font-semibold leading-relaxed">
+                        식재료의 수송 거리(km)와 수송 수단(비행기 vs 선박 vs 트럭)이 푸드 마일리지와 이산화탄소(CO₂) 배출량에 각각 어떠한 영향을 미치는지 시뮬레이션 수치를 비교하여 설명해 보세요.
+                    </p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-emerald-200 shadow-sm flex gap-3 items-start">
+                    <span class="bg-emerald-600 text-white font-black rounded-lg w-7 h-7 flex items-center justify-center shrink-0 mt-0.5">Q2</span>
+                    <p class="text-sm sm:text-base font-semibold leading-relaxed">
+                        우리 지역에서 생산된 로컬푸드(Local Food)를 이용하면 글로벌 수입 식품에 비해 푸드 마일리지가 얼마나 줄어들며, 이것이 지구 환경(탄소 중립) 및 우리 건강에 주는 이점은 무엇일까요?
+                    </p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Food Database
+        const foodDatabase = {
+            grape_chile: { name: '칠레산 포도', emoji: '🍇', distance: 18000, category: '수입 과일', localPair: 'grape_korea', defaultTransport: 'ship' },
+            grape_korea: { name: '국산 포도 (나주)', emoji: '🍇', distance: 50, category: '로컬푸드 과일', localPair: 'grape_korea', defaultTransport: 'truck' },
+            beef_usa: { name: '미국산 쇠고기', emoji: '🥩', distance: 10000, category: '수입 육류', localPair: 'beef_korea', defaultTransport: 'ship' },
+            beef_korea: { name: '한우 (횡성)', emoji: '🥩', distance: 80, category: '로컬푸드 육류', localPair: 'beef_korea', defaultTransport: 'truck' },
+            banana_ph: { name: '필리핀 바나나', emoji: '🍌', distance: 3000, category: '수입 과일', localPair: 'grape_korea', defaultTransport: 'ship' },
+            kiwi_nz: { name: '뉴질랜드 키위', emoji: '🥝', distance: 9500, category: '수입 과일', localPair: 'grape_korea', defaultTransport: 'ship' }
+        };
+
+        // Transport Emission Factors (kg CO2 per t·km)
+        const transportFactors = {
+            ship: { name: '선박', factor: 0.02, icon: 'fa-ship' },
+            plane: { name: '비행기', factor: 0.60, icon: 'fa-plane' },
+            truck: { name: '트럭', factor: 0.18, icon: 'fa-truck' }
+        };
+
+        // Simulation State
+        const state = {
+            selectedFoodKey: 'grape_chile',
+            transportMode: 'ship',
+            weightKg: 2.0,
+            animProgress: 0, // 0 to 1
+            isPlaying: true,
+            animTimer: null
+        };
+
+        // Canvas Setup
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Element References
+        const foodBtns = document.querySelectorAll('.btn-food');
+        const transportBtns = document.querySelectorAll('.btn-transport');
+        const sliderWeight = document.getElementById('sliderWeight');
+        const weightVal = document.getElementById('weightVal');
+        const btnWeightDec = document.getElementById('btnWeightDec');
+        const btnWeightInc = document.getElementById('btnWeightInc');
+        const btnQuickLocal = document.getElementById('btnQuickLocal');
+        const btnPlayAnim = document.getElementById('btnPlayAnim');
+        const playIcon = document.getElementById('playIcon');
+        const playText = document.getElementById('playText');
+        const btnReset = document.getElementById('btnReset');
+
+        // Output References
+        const routeBadge = document.getElementById('routeBadge');
+        const outDistance = document.getElementById('outDistance');
+        const outFoodMiles = document.getElementById('outFoodMiles');
+        const outCO2 = document.getElementById('outCO2');
+        const outTreeCount = document.getElementById('outTreeCount');
+        const outEnvRating = document.getElementById('outEnvRating');
+        const foodCategoryLabel = document.getElementById('foodCategoryLabel');
+        const transFactorLabel = document.getElementById('transFactorLabel');
+        const barCurrent = document.getElementById('barCurrent');
+        const barLocal = document.getElementById('barLocal');
+        const outCompareRatio = document.getElementById('outCompareRatio');
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            render();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        function render() {
+            const width = canvas.getBoundingClientRect().width;
+            const height = canvas.getBoundingClientRect().height;
+
+            ctx.clearRect(0, 0, width, height);
+
+            const food = foodDatabase[state.selectedFoodKey];
+            const trans = transportFactors[state.transportMode];
+
+            // Calculations
+            const distanceKm = food.distance;
+            const weightTon = state.weightKg / 1000;
+            const foodMiles = weightTon * distanceKm; // t·km
+            const co2Kg = foodMiles * trans.factor; // kg CO2
+            const treeCount = co2Kg / 6.6; // 1 mature pine absorbs ~6.6kg CO2/year
+
+            // 1. Draw Globe Map Background
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, width, height);
+
+            // Grid lines on map
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < width; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+            }
+            for (let y = 0; y < height; y += 40) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            // Route Points mapping
+            // Origin X: 15% width, Destination (Home/Korea) X: 85% width
+            const startX = width * 0.15;
+            const startY = height * 0.65;
+            const endX = width * 0.82;
+            const endY = height * 0.35;
+
+            // Curve Arc Control Point
+            const controlX = (startX + endX) / 2;
+            const controlY = Math.min(startY, endY) - (height * 0.25);
+
+            // Draw Route Curved Line
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.quadraticCurveTo(controlX, controlY, endX, endY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Calculate current position of vessel on Quadratic Curve
+            const t = state.animProgress;
+            const curX = (1 - t) * (1 - t) * startX + 2 * (1 - t) * t * controlX + t * t * endX;
+            const curY = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * controlY + t * t * endY;
+
+            // Draw CO2 Smoke Trail behind vehicle
+            const numClouds = Math.floor(t * 12 * (co2Kg > 1 ? 2 : 1));
+            for (let i = 0; i < numClouds; i++) {
+                const subT = (i / 15) * t;
+                const cloudX = (1 - subT) * (1 - subT) * startX + 2 * (1 - subT) * subT * controlX + subT * subT * endX;
+                const cloudY = (1 - subT) * (1 - subT) * startY + 2 * (1 - subT) * subT * controlY + subT * subT * endY;
+
+                ctx.fillStyle = co2Kg > 5 ? 'rgba(239, 68, 68, 0.4)' : 'rgba(245, 158, 11, 0.3)';
+                ctx.beginPath();
+                ctx.arc(cloudX + (Math.sin(i) * 6), cloudY + (Math.cos(i) * 6), 8 + i * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Draw Origin Node (생산지)
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(startX, startY, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 13px Pretendard';
+            ctx.textAlign = 'center';
+            ctx.fillText(`생산지 (${food.name.split(' ')[0]})`, startX, startY + 28);
+
+            // Draw Destination Node (우리집 / 대한민국)
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(endX, endY, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = '#a7f3d0';
+            ctx.font = 'bold 13px Pretendard';
+            ctx.fillText('우리집 (대한민국)', endX, endY + 30);
+
+            // Draw Transport Vehicle Icon
+            ctx.save();
+            ctx.translate(curX, curY);
+
+            // Pulse glow background
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Vehicle Circle
+            ctx.fillStyle = '#0284c7';
+            ctx.beginPath();
+            ctx.arc(0, 0, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Food Emoji Floating Above Vehicle
+            ctx.font = '18px Pretendard';
+            ctx.textAlign = 'center';
+            ctx.fillText(food.emoji, 0, -22);
+
+            // Vehicle text indicator
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px Pretendard';
+            const vehicleSymbol = state.transportMode === 'plane' ? '✈️' : (state.transportMode === 'ship' ? '🚢' : '🚚');
+            ctx.fillText(vehicleSymbol, 0, 4);
+
+            ctx.restore();
+
+            // Update Dashboard UI Elements
+            routeBadge.textContent = `${food.name.split(' ')[0]} ➔ 한국 (${distanceKm.toLocaleString()} km)`;
+            outDistance.textContent = distanceKm.toLocaleString();
+            outFoodMiles.textContent = foodMiles.toFixed(1);
+            outCO2.textContent = co2Kg.toFixed(2);
+            outTreeCount.textContent = treeCount.toFixed(2);
+
+            // Environmental Rating Text
+            if (foodMiles < 1.0) {
+                outEnvRating.textContent = "🌱 매우 우수 (친환경 로컬푸드)";
+                outEnvRating.className = "text-[11px] font-bold text-emerald-600 mt-1";
+            } else if (foodMiles < 10.0) {
+                outEnvRating.textContent = "⚠️ 보통 (중간 정도 푸드마일)";
+                outEnvRating.className = "text-[11px] font-bold text-amber-600 mt-1";
+            } else {
+                outEnvRating.textContent = "🚨 위험 (과다 탄소 배출)";
+                outEnvRating.className = "text-[11px] font-bold text-rose-600 mt-1";
+            }
+
+            // Compare with local food benchmark (50km truck)
+            const localMiles = (state.weightKg / 1000) * 50; // 50km
+            const ratio = foodMiles / Math.max(0.001, localMiles);
+
+            outCompareRatio.textContent = ratio <= 1.1 ? "로컬푸드 상태" : `로컬푸드의 약 ${Math.round(ratio)}배`;
+
+            // Bar visualizer percentage
+            const maxBarMiles = 50.0; // scale limit
+            const currentBarPct = Math.min(100, Math.max(5, (foodMiles / maxBarMiles) * 100));
+            const localBarPct = Math.min(100, Math.max(3, (localMiles / maxBarMiles) * 100));
+
+            barCurrent.style.width = `${currentBarPct}%`;
+            barCurrent.textContent = `${food.name} (${foodMiles.toFixed(1)})`;
+            barLocal.style.width = `${localBarPct}%`;
+        }
+
+        // Control Listener: Select Food
+        foodBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                foodBtns.forEach(b => {
+                    b.className = "btn-food bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex items-center gap-2 active:scale-95 transition min-h-[52px]";
+                });
+                btn.className = "btn-food bg-emerald-600 text-white font-bold p-3 rounded-xl text-xs sm:text-sm border-2 border-emerald-700 flex items-center gap-2 shadow active:scale-95 transition min-h-[52px]";
+
+                state.selectedFoodKey = btn.dataset.food;
+                const food = foodDatabase[state.selectedFoodKey];
+                foodCategoryLabel.textContent = food.category;
+
+                // Auto switch default transport mode for realism
+                state.transportMode = food.defaultTransport;
+                updateTransportButtonsUI();
+
+                state.animProgress = 0;
+                render();
+            });
+        });
+
+        // Control Listener: Select Transport Mode
+        function updateTransportButtonsUI() {
+            transportBtns.forEach(b => {
+                if (b.dataset.transport === state.transportMode) {
+                    b.className = "btn-transport bg-emerald-600 text-white font-bold py-3 px-2 rounded-xl text-xs sm:text-sm border-2 border-emerald-700 flex flex-col items-center justify-center gap-1 shadow min-h-[52px] active:scale-95 transition";
+                } else {
+                    b.className = "btn-transport bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-2 rounded-xl text-xs sm:text-sm border-2 border-slate-300 flex flex-col items-center justify-center gap-1 min-h-[52px] active:scale-95 transition";
+                }
+            });
+            const trans = transportFactors[state.transportMode];
+            transFactorLabel.textContent = `${trans.name} (${trans.factor} kg CO₂/t·km)`;
+        }
+
+        transportBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.transportMode = btn.dataset.transport;
+                updateTransportButtonsUI();
+                render();
+            });
+        });
+
+        // Control Listener: Weight Slider & Buttons
+        function setWeight(val) {
+            state.weightKg = Math.max(0.5, Math.min(10.0, val));
+            sliderWeight.value = state.weightKg;
+            weightVal.textContent = `${state.weightKg.toFixed(1)} kg`;
+            render();
+        }
+
+        sliderWeight.addEventListener('input', (e) => setWeight(parseFloat(e.target.value)));
+        btnWeightDec.addEventListener('click', () => setWeight(state.weightKg - 0.5));
+        btnWeightInc.addEventListener('click', () => setWeight(state.weightKg + 0.5));
+
+        // Quick Local Food Switch Button
+        btnQuickLocal.addEventListener('click', () => {
+            const currentFood = foodDatabase[state.selectedFoodKey];
+            const localPairKey = currentFood.localPair;
+            
+            // Find and trigger click on local pair button
+            const localBtn = Array.from(foodBtns).find(b => b.dataset.food === localPairKey);
+            if (localBtn) {
+                localBtn.click();
+            }
+        });
+
+        // Animation Loop
+        function toggleAnimation() {
+            state.isPlaying = !state.isPlaying;
+            if (state.isPlaying) {
+                playIcon.className = "fa-solid fa-pause";
+                playText.textContent = "일시정지";
+                animateLoop();
+            } else {
+                playIcon.className = "fa-solid fa-play";
+                playText.textContent = "수송 애니메이션 재생";
+                cancelAnimationFrame(state.animTimer);
+            }
+        }
+
+        function animateLoop() {
+            if (!state.isPlaying) return;
+            state.animProgress += 0.008;
+            if (state.animProgress > 1) {
+                state.animProgress = 0;
+            }
+            render();
+            state.animTimer = requestAnimationFrame(animateLoop);
+        }
+
+        btnPlayAnim.addEventListener('click', toggleAnimation);
+
+        // Reset Button
+        btnReset.addEventListener('click', () => {
+            state.selectedFoodKey = 'grape_chile';
+            state.transportMode = 'ship';
+            state.weightKg = 2.0;
+            state.animProgress = 0;
+
+            foodBtns[0].click();
+            setWeight(2.0);
+            if (!state.isPlaying) toggleAnimation();
+        });
+
+        window.onload = () => {
+            resizeCanvas();
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
